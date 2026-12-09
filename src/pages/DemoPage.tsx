@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { Button, Card, KpiCard, StatusBadge } from '../components'
 import type { AuditStatus } from '../components'
 import {
@@ -26,7 +26,6 @@ function formatSignedCurrency(amount: number): string {
  * Interactive sample freight audit report backed by shared mock data.
  */
 export function DemoPage() {
-  const navigate = useNavigate()
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
   const [showDownloadNotice, setShowDownloadNotice] = useState(false)
@@ -138,10 +137,11 @@ export function DemoPage() {
           <strong>{formatCurrency(totals.overchargesFound)}</strong> in
           overcharges across {totals.linesFlagged} flagged lines (
           {totals.shareOverbilledPct}% of billed spend). Issues include{' '}
-          {duplicateCount} duplicate invoice numbers, loads billed above the
-          contract rate, an unapproved detention charge, a wrong fuel surcharge,
-          and a line where the math did not add up. Another{' '}
-          {totals.linesNeedingHumanCheck} lines need a human check,{' '}
+            {duplicateCount} duplicate invoice numbers, loads billed above the
+            contract rate, an unapproved detention charge, a wrong fuel surcharge,
+            and a line where the math did not add up. Also,{' '}
+          {totals.linesNeedingHumanCheck}{' '}
+          {totals.linesNeedingHumanCheck === 1 ? 'line needs' : 'lines need'} a human check,{' '}
           {totals.linesWithinTolerance} small differences fell within your
           tolerance rule, and {totals.linesMatched} lines matched your agreement.
         </p>
@@ -149,7 +149,7 @@ export function DemoPage() {
 
       <Card
         title="Invoice lines"
-        subtitle="Click any line to inspect the contract rate side by side."
+        subtitle="Select an invoice number to inspect the contract rate side by side."
       >
         <div className="cs-demo__controls">
           <div
@@ -192,13 +192,14 @@ export function DemoPage() {
           <table className="cs-demo__table">
             <thead>
               <tr>
-                <th>Invoice</th>
-                <th>Carrier</th>
-                <th>Load</th>
-                <th>Charge</th>
-                <th className="cs-demo__num">Contract</th>
-                <th className="cs-demo__num">Billed</th>
+                <th scope="col">Invoice</th>
+                <th scope="col">Carrier</th>
+                <th scope="col">Load</th>
+                <th scope="col">Charge</th>
+                <th scope="col" className="cs-demo__num">Contract</th>
+                <th scope="col" className="cs-demo__num">Billed</th>
                 <th
+                  scope="col"
                   className="cs-demo__num"
                   aria-sort={
                     sortDirection === 'desc' ? 'descending' : 'ascending'
@@ -212,22 +213,17 @@ export function DemoPage() {
                     Difference {sortDirection === 'desc' ? '↓' : '↑'}
                   </button>
                 </th>
-                <th>Status</th>
-                <th>Reason &amp; notes</th>
+                <th scope="col">Status</th>
+                <th scope="col">Reason &amp; notes</th>
               </tr>
             </thead>
             <tbody>
               {visibleLines.map((line) => (
-                <tr
-                  key={line.id}
-                  className="cs-demo__row"
-                  onClick={() => navigate(`/audit/demo/lines/${line.id}`)}
-                >
+                <tr key={line.id} className="cs-demo__row">
                   <td data-label="Invoice">
                     <Link
                       to={`/audit/demo/lines/${line.id}`}
                       className="cs-demo__invoice-link"
-                      onClick={(event) => event.stopPropagation()}
                     >
                       {line.invoiceNumber}
                     </Link>

@@ -57,3 +57,13 @@
 .cs-badge--needs_human_check .cs-badge__dot {
   background-color: var(--color-check-dot);
 }
+
+.cs-badge--accepted {
+  background-color: #f1f5f9;
+  color: #475569;
+  border-color: #d7e0e8;
+}
+
+.cs-badge--accepted .cs-badge__dot {
+  background-color: #64748b;
+}

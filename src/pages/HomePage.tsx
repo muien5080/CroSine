@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button, Card, FileDropzone } from '../components'
-import { useAuditDraft } from '../context/AuditDraftContext'
+import { useAuditDraft } from '../context/useAuditDraft'
 import './HomePage.css'
 
 const SUGGESTION_CHIPS = [
@@ -54,7 +54,16 @@ export function HomePage() {
         return chipText
       }
       if (trimmed.toLowerCase().includes(chipText.toLowerCase())) {
-        return prev
+        const chipIndex = trimmed.toLowerCase().indexOf(chipText.toLowerCase())
+        const before = trimmed
+          .slice(0, chipIndex)
+          .trim()
+          .replace(/[,;.]\s*$/, '')
+        const after = trimmed
+          .slice(chipIndex + chipText.length)
+          .trim()
+          .replace(/^[,;.]\s*/, '')
+        return [before, after].filter(Boolean).join(', ')
       }
       const separator =
         trimmed.endsWith(',') || trimmed.endsWith('.') ? ' ' : ', '

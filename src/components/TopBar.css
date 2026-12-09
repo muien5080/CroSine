@@ -91,6 +91,10 @@
   color: #ffffff;
 }
 
+.cs-topbar__demo-short {
+  display: none;
+}
+
 @media (max-width: 520px) {
   .cs-topbar__inner {
     padding: 12px 16px;
@@ -110,15 +114,29 @@
   }
 
   .cs-topbar__nav {
-    gap: 6px;
+    gap: 4px;
   }
 
   .cs-topbar__link {
-    padding: 6px 9px;
+    padding: 6px 6px;
     font-size: 0.84375rem;
   }
 
   .cs-topbar__link--signin {
-    padding: 6px 11px;
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 380px) {
+  .cs-topbar__link[href='/demo'] {
+    font-size: 0.8125rem;
+  }
+
+  .cs-topbar__demo-full {
+    display: none;
+  }
+
+  .cs-topbar__demo-short {
+    display: inline;
   }
 }

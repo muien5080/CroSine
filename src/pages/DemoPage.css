@@ -188,12 +188,7 @@
 
 .cs-demo__row {
   border-bottom: 1px solid var(--color-border);
-  cursor: pointer;
   transition: background-color 120ms ease;
-}
-
-.cs-demo__row:hover {
-  background-color: var(--color-surface-subtle);
 }
 
 .cs-demo__table td {

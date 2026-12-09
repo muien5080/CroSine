@@ -38,6 +38,7 @@ export interface InvoiceLine {
   loadNumber: string
   chargeType: string
   quantity: number
+  contractUnitPrice: number
   contractPrice: number
   billedPrice: number
   difference: number
@@ -56,6 +57,7 @@ export interface AuditTotals {
   linesNeedingHumanCheck: number
   linesWithinTolerance: number
   linesMatched: number
+  linesAccepted: number
   shareOverbilledPct: number
 }
 
@@ -161,6 +163,7 @@ function buildLine(seed: RawLineSeed): InvoiceLine {
   return {
     ...seed,
     auditId: 'demo',
+    contractUnitPrice: Number((seed.contractPrice / Math.max(seed.quantity, 1)).toFixed(2)),
     difference,
   }
 }
@@ -775,6 +778,7 @@ export function calculateAuditTotals(
   let linesNeedingHumanCheck = 0
   let linesWithinTolerance = 0
   let linesMatched = 0
+  let linesAccepted = 0
 
   for (const line of lines) {
     totalBilled += line.billedPrice
@@ -793,6 +797,9 @@ export function calculateAuditTotals(
         break
       case 'match':
         linesMatched += 1
+        break
+      case 'accepted':
+        linesAccepted += 1
         break
     }
   }
@@ -815,6 +822,7 @@ export function calculateAuditTotals(
     linesNeedingHumanCheck,
     linesWithinTolerance,
     linesMatched,
+    linesAccepted,
     shareOverbilledPct,
   }
 }

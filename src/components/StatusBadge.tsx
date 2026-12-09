@@ -5,12 +5,14 @@ export type AuditStatus =
   | 'within_tolerance'
   | 'flagged'
   | 'needs_human_check'
+  | 'accepted'
 
 const STATUS_META: Record<AuditStatus, { label: string }> = {
   match: { label: 'Match' },
   within_tolerance: { label: 'Within tolerance' },
   flagged: { label: 'Flagged' },
   needs_human_check: { label: 'Needs a human check' },
+  accepted: { label: 'Accepted difference' },
 }
 
 export interface StatusBadgeProps {

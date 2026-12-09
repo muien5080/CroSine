@@ -17,14 +17,27 @@ export function TopBar() {
 
         <nav className="cs-topbar__nav" aria-label="Main navigation">
           <NavLink
-            to="/demo"
+            to="/admin"
             className={({ isActive }) =>
               ['cs-topbar__link', isActive ? 'cs-topbar__link--active' : '']
                 .filter(Boolean)
                 .join(' ')
             }
           >
-            See sample report
+            Admin
+          </NavLink>
+
+          <NavLink
+            to="/demo"
+            aria-label="See sample report"
+            className={({ isActive }) =>
+              ['cs-topbar__link', isActive ? 'cs-topbar__link--active' : '']
+                .filter(Boolean)
+                .join(' ')
+            }
+          >
+            <span className="cs-topbar__demo-full">See sample report</span>
+            <span className="cs-topbar__demo-short" aria-hidden="true">Demo</span>
           </NavLink>
 
           <NavLink

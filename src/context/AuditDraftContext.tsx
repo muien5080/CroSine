@@ -1,37 +1,10 @@
-import { createContext, useContext, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AuditStatus } from '../components'
 import { demoInvoiceLines } from '../mockData'
 import type { InvoiceLine } from '../mockData'
-
-export interface CompanyProfile {
-  companyName: string
-  industry: string
-  monthlyInvoices: string
-  agreedToProcessing: boolean
-}
-
-interface AuditDraftContextValue {
-  contractFiles: File[]
-  setContractFiles: (files: File[]) => void
-  invoiceFiles: File[]
-  setInvoiceFiles: (files: File[]) => void
-  specialNotes: string
-  setSpecialNotes: (notes: string | ((prev: string) => string)) => void
-  signedInEmail: string | null
-  setSignedInEmail: (email: string | null) => void
-  companyProfile: CompanyProfile | null
-  setCompanyProfile: (profile: CompanyProfile | null) => void
-  hasCompletedOnboarding: boolean
-  setHasCompletedOnboarding: (done: boolean) => void
-  auditLines: InvoiceLine[]
-  updateAuditLineStatus: (lineId: string, status: AuditStatus) => void
-  getAuditLineById: (lineId: string) => InvoiceLine | undefined
-}
-
-const AuditDraftContext = createContext<AuditDraftContextValue | undefined>(
-  undefined,
-)
+import { AuditDraftContext } from './AuditDraftContextValue'
+import type { CompanyProfile } from './AuditDraftContextValue'
 
 /**
  * Holds uploaded files, notes, simulated sign-in state, and editable audit lines in memory.
@@ -55,6 +28,28 @@ export function AuditDraftProvider({ children }: { children: ReactNode }) {
     )
   }
 
+  const updateAuditLineValues = (
+    lineId: string,
+    quantity: number,
+    billedPrice: number,
+  ) => {
+    setAuditLines((prev) =>
+      prev.map((line) =>
+        line.id === lineId
+          ? {
+              ...line,
+              quantity,
+              contractPrice: Number((quantity * line.contractUnitPrice).toFixed(2)),
+              billedPrice: Number(billedPrice.toFixed(2)),
+              difference: Number(
+                (billedPrice - quantity * line.contractUnitPrice).toFixed(2),
+              ),
+            }
+          : line,
+      ),
+    )
+  }
+
   const getAuditLineById = (lineId: string): InvoiceLine | undefined =>
     auditLines.find((line) => line.id === lineId)
 
@@ -75,18 +70,11 @@ export function AuditDraftProvider({ children }: { children: ReactNode }) {
         setHasCompletedOnboarding,
         auditLines,
         updateAuditLineStatus,
+        updateAuditLineValues,
         getAuditLineById,
       }}
     >
       {children}
     </AuditDraftContext.Provider>
   )
-}
-
-export function useAuditDraft(): AuditDraftContextValue {
-  const context = useContext(AuditDraftContext)
-  if (!context) {
-    throw new Error('useAuditDraft must be used inside AuditDraftProvider')
-  }
-  return context
 }

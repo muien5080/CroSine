@@ -340,12 +340,7 @@
 
 .cs-audit__row {
   border-bottom: 1px solid var(--color-border);
-  cursor: pointer;
   transition: background-color 120ms ease;
-}
-
-.cs-audit__row:hover {
-  background-color: var(--color-surface-subtle);
 }
 
 .cs-audit__table td {
