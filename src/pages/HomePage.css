@@ -1,0 +1,220 @@
+.cs-home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 36px;
+}
+
+.cs-home__hero {
+  text-align: center;
+  max-width: 680px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cs-home__headline {
+  font-size: clamp(1.875rem, 3.6vw, 2.625rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  color: var(--color-text);
+}
+
+.cs-home__subhead {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.cs-home__card {
+  width: 100%;
+  max-width: 900px;
+}
+
+.cs-home__form {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.cs-home__upload-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.cs-home__notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cs-home__notes-label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.cs-home__notes-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background-color: #ffffff;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.cs-home__notes-input::placeholder {
+  color: var(--color-text-soft);
+}
+
+.cs-home__notes-input:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-ring);
+}
+
+.cs-home__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cs-home__chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface-subtle);
+  color: var(--color-text-muted);
+  font-size: 0.84375rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.cs-home__chip:hover {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-tint);
+  color: var(--color-accent);
+}
+
+.cs-home__chip--added {
+  border-color: var(--color-accent);
+  background-color: var(--color-accent-tint);
+  color: var(--color-accent);
+}
+
+.cs-home__submit-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.cs-home__submit-btn {
+  min-width: 260px;
+}
+
+.cs-home__coming-soon {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-accent-tint);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-accent);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.cs-home__steps {
+  width: 100%;
+  max-width: 900px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.cs-home__step {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+}
+
+.cs-home__step-num {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-accent-tint);
+  color: var(--color-accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-home__step-text {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--color-text);
+  line-height: 1.4;
+}
+
+.cs-home__privacy {
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--color-text-soft);
+  max-width: 600px;
+}
+
+@media (max-width: 768px) {
+  .cs-home {
+    gap: 28px;
+  }
+
+  .cs-home__upload-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cs-home__steps {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 520px) {
+  .cs-home {
+    gap: 24px;
+  }
+
+  .cs-home__form {
+    gap: 22px;
+  }
+
+  .cs-home__submit-btn {
+    width: 100%;
+    min-width: 0;
+  }
+}

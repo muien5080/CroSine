@@ -1,0 +1,57 @@
+:root {
+  /* Core Surfaces & Text */
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #f7f9fc;
+  --color-border: #e5ebf1;
+  --color-border-strong: #cfd9e4;
+
+  --color-text: #102033;
+  --color-text-muted: #526275;
+  --color-text-soft: #718194;
+
+  /* Brand Accent (Deep Blue) */
+  --color-accent: #1f3a5f;
+  --color-accent-hover: #162b47;
+  --color-accent-tint: #eef3f8;
+  --color-accent-ring: rgba(31, 58, 95, 0.22);
+
+  /* Status Colors (Red reserved strictly for money problems) */
+  --color-match-bg: #ecfdf3;
+  --color-match-text: #166534;
+  --color-match-border: #bbf7d0;
+  --color-match-dot: #16a34a;
+
+  --color-tolerance-bg: #eff6ff;
+  --color-tolerance-text: #1d4ed8;
+  --color-tolerance-border: #bfdbfe;
+  --color-tolerance-dot: #2563eb;
+
+  --color-flagged-bg: #fef2f2;
+  --color-flagged-text: #b91c1c;
+  --color-flagged-border: #fecaca;
+  --color-flagged-dot: #dc2626;
+
+  --color-check-bg: #fffbeb;
+  --color-check-text: #b45309;
+  --color-check-border: #fde68a;
+  --color-check-dot: #d97706;
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
+
+  /* Spacing & Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+
+  /* Soft Shadows */
+  --shadow-card: 0 1px 2px rgba(16, 32, 51, 0.04),
+    0 8px 24px rgba(31, 58, 95, 0.05);
+  --shadow-topbar: 0 1px 0 rgba(16, 32, 51, 0.06);
+
+  /* Layout */
+  --container-max: 1120px;
+}

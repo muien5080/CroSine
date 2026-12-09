@@ -1,0 +1,78 @@
+.cs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.cs-btn:disabled,
+.cs-btn[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Sizes */
+.cs-btn--sm {
+  min-height: 36px;
+  padding: 8px 14px;
+  font-size: 0.875rem;
+}
+
+.cs-btn--md {
+  min-height: 44px;
+  padding: 10px 18px;
+  font-size: 0.9375rem;
+}
+
+.cs-btn--lg {
+  min-height: 48px;
+  padding: 12px 24px;
+  font-size: 1rem;
+}
+
+/* Variants */
+.cs-btn--primary {
+  background-color: var(--color-accent);
+  color: #ffffff;
+}
+
+.cs-btn--primary:hover {
+  background-color: var(--color-accent-hover);
+}
+
+.cs-btn--secondary {
+  background-color: var(--color-surface);
+  color: var(--color-accent);
+  border-color: var(--color-border-strong);
+}
+
+.cs-btn--secondary:hover {
+  background-color: var(--color-accent-tint);
+  border-color: var(--color-accent);
+}
+
+.cs-btn--ghost {
+  background-color: transparent;
+  color: var(--color-accent);
+}
+
+.cs-btn--ghost:hover {
+  background-color: var(--color-accent-tint);
+}
+
+.cs-btn--full {
+  width: 100%;
+}

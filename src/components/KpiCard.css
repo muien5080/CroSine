@@ -1,0 +1,29 @@
+.cs-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cs-kpi__label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.cs-kpi__value {
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-kpi__value--problem {
+  color: var(--color-flagged-text);
+}
+
+.cs-kpi__helper {
+  font-size: 0.875rem;
+  color: var(--color-text-soft);
+}

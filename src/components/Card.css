@@ -1,0 +1,58 @@
+.cs-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.cs-card--sm {
+  padding: 16px 18px;
+}
+
+.cs-card--md {
+  padding: 24px;
+}
+
+.cs-card--lg {
+  padding: 32px;
+}
+
+.cs-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.cs-card__title {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--color-text);
+  letter-spacing: -0.01em;
+}
+
+.cs-card__subtitle {
+  margin-top: 4px;
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+}
+
+.cs-card__action {
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .cs-card--md {
+    padding: 20px;
+  }
+
+  .cs-card--lg {
+    padding: 22px;
+  }
+
+  .cs-card__header {
+    flex-direction: column;
+    gap: 10px;
+  }
+}

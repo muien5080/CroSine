@@ -1,0 +1,205 @@
+.cs-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.cs-start__card {
+  width: 100%;
+  max-width: 520px;
+}
+
+.cs-start__saved-files {
+  width: 100%;
+  max-width: 520px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-accent-tint);
+  border: 1px solid var(--color-border-strong);
+  font-size: 0.875rem;
+  color: var(--color-accent);
+  line-height: 1.5;
+}
+
+.cs-start__header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+
+.cs-start__eyebrow {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.cs-start__title {
+  font-size: 1.625rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--color-text);
+}
+
+.cs-start__subtitle {
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+  line-height: 1.55;
+}
+
+.cs-start__form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cs-start__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cs-start__label {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.cs-start__input,
+.cs-start__select {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border-strong);
+  background-color: #ffffff;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.cs-start__input::placeholder {
+  color: var(--color-text-soft);
+}
+
+.cs-start__input:focus,
+.cs-start__select:focus {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-ring);
+}
+
+.cs-start__control--invalid {
+  border-color: var(--color-check-dot);
+  background-color: var(--color-check-bg);
+}
+
+.cs-start__error {
+  font-size: 0.84375rem;
+  font-weight: 500;
+  color: var(--color-check-text);
+  line-height: 1.45;
+}
+
+.cs-start__checkbox-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface-subtle);
+}
+
+.cs-start__checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.cs-start__checkbox {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}
+
+.cs-start__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.cs-start__row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.cs-start__status-note {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-match-bg);
+  border: 1px solid var(--color-match-border);
+  color: var(--color-match-text);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.cs-start__summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  font-size: 0.9375rem;
+}
+
+.cs-start__summary-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cs-start__summary-key {
+  color: var(--color-text-muted);
+}
+
+.cs-start__summary-val {
+  font-weight: 600;
+  color: var(--color-text);
+  text-align: right;
+}
+
+@media (max-width: 520px) {
+  .cs-start__row-actions {
+    flex-direction: column;
+  }
+
+  .cs-start__row-actions .cs-btn {
+    width: 100%;
+  }
+
+  .cs-start__summary-item {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .cs-start__summary-val {
+    text-align: left;
+  }
+}
