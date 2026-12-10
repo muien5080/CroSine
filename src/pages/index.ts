@@ -1,6 +1,6 @@
 export { AdminPage } from './AdminPage'
-export { AuditLinePage } from './AuditLinePage'
-export { AuditPage } from './AuditPage'
+export { AuditLinePage } from './SupabaseAuditLinePage'
+export { AuditPage } from './SupabaseAuditPage'
 export { DemoPage } from './DemoPage'
 export { HomePage } from './HomePage'
 export { NotFoundPage } from './NotFoundPage'

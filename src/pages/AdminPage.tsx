@@ -1,77 +1,67 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Button, Card, StatusBadge } from '../components'
-import type { AuditStatus } from '../components'
-import { useAuditDraft } from '../context/useAuditDraft'
-import {
-  REASON_LABELS,
-  demoInvoiceLines,
-  formatCurrency,
-} from '../mockData'
-import type { InvoiceLine } from '../mockData'
+import { Button, Card } from '../components'
+import { useAuth } from '../context/AuthContext'
+import { fetchWithRetry } from '../lib/fetchWithRetry'
 import './AdminPage.css'
 import './PageStyles.css'
 
 type PipelineStatus = 'complete' | 'needs_review' | 'processing' | 'failed'
 type StatusFilter = 'all' | PipelineStatus
 
-interface AuditSummary {
+interface AdminDocument {
   id: string
-  company: string
-  audit: string
-  submitted: string
-  status: PipelineStatus
-  duration: string
-  warnings: string[]
+  file_name: string | null
+  doc_type: string | null
+  status: string | null
+  error_message: string | null
+  math_check_passed: boolean | null
 }
 
-const AUDITS: AuditSummary[] = [
-  {
-    id: 'demo',
-    company: 'Northwind Shippers',
-    audit: 'October freight audit',
-    submitted: 'Today, 10:42 AM',
-    status: 'needs_review',
-    duration: '4m 12s',
-    warnings: ['Invoice lines do not add up to the invoice total', '3 lines need a human check'],
-  },
-  {
-    id: 'AUD-2084',
-    company: 'Redwood Foods',
-    audit: 'November carrier invoices',
-    submitted: 'Today, 9:18 AM',
-    status: 'complete',
-    duration: '2m 48s',
-    warnings: [],
-  },
-  {
-    id: 'AUD-2083',
-    company: 'Atlas Industrial',
-    audit: 'Q4 regional freight',
-    submitted: 'Yesterday, 4:06 PM',
-    status: 'needs_review',
-    duration: '5m 31s',
-    warnings: ['2 spot rates need approval'],
-  },
-  {
-    id: 'AUD-2082',
-    company: 'Lakeshore Supply',
-    audit: 'October parcel review',
-    submitted: 'Yesterday, 1:32 PM',
-    status: 'processing',
-    duration: '1m 07s',
-    warnings: ['Reading 2 of 6 invoices'],
-  },
-  {
-    id: 'AUD-2081',
-    company: 'Westfield Labs',
-    audit: 'October logistics audit',
-    submitted: 'Dec 7, 2026',
-    status: 'failed',
-    duration: '—',
-    warnings: ['Could not read 2 invoice pages'],
-  },
-]
+interface AuditSummary {
+  id: string
+  customer_id: string
+  company: string
+  email: string | null
+  submitted: string
+  status: PipelineStatus
+  duration_seconds: number | null
+  errors: string[]
+  math_failures: Array<{ document_id: string; file_name: string | null }>
+  needs_review_count: number
+  documents: AdminDocument[]
+}
+
+interface ReviewItemData {
+  audit_result_id: string
+  line_item_id: string
+  batch_id: string
+  customer_id: string
+  company: string
+  invoice_number: string | null
+  file_name: string | null
+  raw_text: string
+  line_number: number
+  charge_type: string | null
+  description: string | null
+  reference_number: string | null
+  quantity: number | null
+  unit: string | null
+  unit_price: number | null
+  line_total: number | null
+  rule: {
+    reason_code: string | null
+    expected_amount: number | null
+    billed_amount: number | null
+    difference: number | null
+    explanation: string | null
+  }
+}
+
+interface AdminResponse {
+  audits: AuditSummary[]
+  review: ReviewItemData[]
+}
 
 const PIPELINE_LABELS: Record<PipelineStatus, string> = {
   complete: 'Complete',
@@ -88,209 +78,214 @@ const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
   { value: 'failed', label: 'Failed' },
 ]
 
-function getRecheckedStatus(line: InvoiceLine, quantity: number, billed: number): AuditStatus {
-  if (
-    line.reasonCode === 'NEEDS_RECEIPT_CHECK' ||
-    line.reasonCode === 'SPOT_QUOTE_CHECK' ||
-    line.reasonCode === 'ACCESSORIAL_REVIEW'
-  ) {
-    return 'needs_human_check'
-  }
-
-  const expected = quantity * line.contractUnitPrice
-  const difference = billed - expected
-  if (Math.abs(difference) <= 0.01) return 'match'
-  if (difference > 15) return 'flagged'
-  if (difference > 0) return 'within_tolerance'
-  return 'match'
+function formatDuration(seconds: number | null): string {
+  if (seconds === null) return '—'
+  const minutes = Math.floor(seconds / 60)
+  const remaining = Math.round(seconds % 60)
+  return minutes > 0 ? `${minutes}m ${remaining}s` : `${remaining}s`
 }
 
-interface ReviewItemProps {
-  line: InvoiceLine
-  rawLine: InvoiceLine
-  onSave: (line: InvoiceLine, quantity: number, billed: number) => void
-  onMarkOk: (line: InvoiceLine) => void
+function formatDate(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-function ReviewItem({ line, rawLine, onSave, onMarkOk }: ReviewItemProps) {
+function ReviewItem({
+  item,
+  busy,
+  onSave,
+}: {
+  item: ReviewItemData
+  busy: boolean
+  onSave: (
+    lineItemId: string,
+    quantity: number,
+    unitPrice: number,
+    lineTotal: number,
+  ) => Promise<void>
+}) {
   const quantityId = useId()
-  const billedId = useId()
-  const [quantity, setQuantity] = useState(String(line.quantity))
-  const [billed, setBilled] = useState(line.billedPrice.toFixed(2))
+  const unitPriceId = useId()
+  const lineTotalId = useId()
+  const [quantity, setQuantity] = useState(String(item.quantity ?? ''))
+  const [unitPrice, setUnitPrice] = useState(String(item.unit_price ?? ''))
+  const [lineTotal, setLineTotal] = useState(String(item.line_total ?? ''))
   const parsedQuantity = Number(quantity)
-  const parsedBilled = Number(billed)
-  const quantityInvalid = !Number.isFinite(parsedQuantity) || parsedQuantity <= 0
-  const billedInvalid = !Number.isFinite(parsedBilled) || parsedBilled < 0
-  const canSave =
-    !quantityInvalid && !billedInvalid
+  const parsedUnitPrice = Number(unitPrice)
+  const parsedLineTotal = Number(lineTotal)
+  const valid =
+    Number.isFinite(parsedQuantity) &&
+    parsedQuantity > 0 &&
+    Number.isFinite(parsedUnitPrice) &&
+    parsedUnitPrice >= 0 &&
+    Number.isFinite(parsedLineTotal) &&
+    parsedLineTotal >= 0
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (canSave) onSave(line, parsedQuantity, parsedBilled)
+    if (valid) {
+      void onSave(item.line_item_id, parsedQuantity, parsedUnitPrice, parsedLineTotal)
+    }
   }
 
   return (
     <article className="cs-admin-review-item">
       <div className="cs-admin-review-item__heading">
         <div>
-          <span className="cs-admin-review-item__company">{line.carrier} <span aria-hidden="true">·</span> Invoice {line.invoiceNumber}</span>
-          <h3>{line.chargeType} <span>— Load {line.loadNumber}</span></h3>
+          <span className="cs-admin-review-item__company">
+            {item.company} · Invoice {item.invoice_number ?? '—'}
+          </span>
+          <h3>{item.charge_type ?? 'Unspecified charge'} · Line {item.line_number}</h3>
         </div>
-        <StatusBadge status={line.status} />
+        <span className="cs-admin-status cs-admin-status--needs_review">Needs review</span>
       </div>
 
       <div className="cs-admin-comparison">
-        <section className="cs-admin-comparison__raw" aria-label="Values read by AI">
-          <span className="cs-admin-label">AI READ · RAW VALUES</span>
-          <div className="cs-admin-raw-values">
-            <span>Quantity <strong>{rawLine.quantity}</strong></span>
-            <span>Invoice line total <strong>{formatCurrency(rawLine.billedPrice)}</strong></span>
-          </div>
+        <section aria-label="Raw parsed text">
+          <span className="cs-admin-label">RAW PARSED TEXT</span>
+          <pre className="cs-admin-raw-text">{item.raw_text || 'No parsed text available.'}</pre>
         </section>
-        <section className="cs-admin-comparison__rule" aria-label="Rule conclusion">
-          <span className="cs-admin-label">RULES CONCLUDED</span>
-          <p>{REASON_LABELS[line.reasonCode]}</p>
-          <small>{line.explanation}</small>
-          <span className="cs-admin-contract">Contract reference: {formatCurrency(line.contractPrice)}</span>
+        <section aria-label="Extracted values">
+          <span className="cs-admin-label">EXTRACTED VALUES</span>
+          <dl className="cs-admin-extracted">
+            <div><dt>Quantity</dt><dd>{item.quantity ?? '—'} {item.unit ?? ''}</dd></div>
+            <div><dt>Unit price</dt><dd>{item.unit_price ?? '—'}</dd></div>
+            <div><dt>Line total</dt><dd>{item.line_total ?? '—'}</dd></div>
+            <div><dt>Reference</dt><dd>{item.reference_number ?? '—'}</dd></div>
+          </dl>
+        </section>
+        <section aria-label="Rule result">
+          <span className="cs-admin-label">RULE RESULT</span>
+          <p>{item.rule.reason_code ?? 'No reason code'}</p>
+          <small>{item.rule.explanation ?? 'No explanation'}</small>
+          <span className="cs-admin-contract">
+            Expected {item.rule.expected_amount ?? '—'} · Billed {item.rule.billed_amount ?? '—'}
+          </span>
         </section>
       </div>
 
-      <form className="cs-admin-inline-form" onSubmit={handleSubmit}>
+      <form className="cs-admin-inline-form" onSubmit={submit}>
         <div className="cs-admin-inline-form__fields">
-          <label htmlFor={quantityId}>
-            Correct quantity
-            <input
-              id={quantityId}
-              type="number"
-              min="0.01"
-              step="any"
-              value={quantity}
-              aria-invalid={quantityInvalid}
-              aria-describedby={quantityInvalid ? `${quantityId}-error` : undefined}
-              onChange={(event) => setQuantity(event.target.value)}
-              required
-            />
-            {quantityInvalid && <span id={`${quantityId}-error`} className="cs-admin-field-error" role="status">Enter a quantity greater than zero.</span>}
+          <label htmlFor={quantityId}>Correct quantity
+            <input id={quantityId} type="number" min="0.01" step="any" value={quantity}
+              onChange={(event) => setQuantity(event.target.value)} required />
           </label>
-          <label htmlFor={billedId}>
-            Correct invoice line total
-            <span className="cs-admin-input-prefix">
-              <span aria-hidden="true">$</span>
-              <input
-                id={billedId}
-                type="number"
-                min="0"
-                step="0.01"
-                value={billed}
-                aria-invalid={billedInvalid}
-                aria-describedby={billedInvalid ? `${billedId}-error` : undefined}
-                onChange={(event) => setBilled(event.target.value)}
-                required
-              />
-            </span>
-            {billedInvalid && <span id={`${billedId}-error`} className="cs-admin-field-error" role="status">Enter a non-negative invoice line total.</span>}
+          <label htmlFor={unitPriceId}>Correct unit price
+            <input id={unitPriceId} type="number" min="0" step="0.01" value={unitPrice}
+              onChange={(event) => setUnitPrice(event.target.value)} required />
+          </label>
+          <label htmlFor={lineTotalId}>Correct line total
+            <input id={lineTotalId} type="number" min="0" step="0.01" value={lineTotal}
+              onChange={(event) => setLineTotal(event.target.value)} required />
           </label>
         </div>
-        <div className="cs-admin-inline-form__actions">
-          <Button type="submit" size="sm" disabled={!canSave}>Save and recheck</Button>
-          <Button type="button" size="sm" variant="secondary" onClick={() => onMarkOk(line)}>Mark OK</Button>
-        </div>
+        <Button type="submit" size="sm" disabled={!valid || busy}>
+          {busy ? 'Saving...' : 'Save and recheck'}
+        </Button>
       </form>
     </article>
   )
 }
 
-/** Internal operations view backed by in-memory demo audits and review data. */
 export function AdminPage() {
-  const { auditLines, updateAuditLineValues, updateAuditLineStatus } = useAuditDraft()
+  const { session } = useAuth()
+  const [data, setData] = useState<AdminResponse>({ audits: [], review: [] })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [companyFilter, setCompanyFilter] = useState('all')
-  const [rerunTarget, setRerunTarget] = useState<AuditSummary | null>(null)
-  const rerunTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const rerunModalRef = useRef<HTMLElement | null>(null)
-  const [rerunMessage, setRerunMessage] = useState('')
-  const [reviewMessage, setReviewMessage] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+
+  const apiRequest = async (action?: string, body?: Record<string, unknown>) => {
+    if (!session) throw new Error('Please sign in again.')
+    const response = await fetchWithRetry('/api/admin', {
+      method: action ? 'POST' : 'GET',
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        ...(action ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(action ? { body: JSON.stringify({ action, ...body }) } : {}),
+    }, { timeoutMs: 120_000 })
+    const payload = await response.json() as { ok?: boolean; error?: string } & Partial<AdminResponse>
+    if (!response.ok || payload.ok === false) {
+      throw new Error(payload.error || 'The admin request failed.')
+    }
+    return payload
+  }
+
+  const load = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const payload = await apiRequest()
+      setData({ audits: payload.audits ?? [], review: payload.review ?? [] })
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Could not load admin data.')
+    } finally {
+      setLoading(false)
+    }
+  }
 
   useEffect(() => {
-    if (rerunTarget) {
-      rerunModalRef.current
-        ?.querySelector<HTMLButtonElement>('button:not([disabled])')
-        ?.focus()
-      return
-    }
-    rerunTriggerRef.current?.focus()
-  }, [rerunTarget])
+    if (session) void load()
+  }, [session])
 
   const companies = useMemo(
-    () => [...new Set(AUDITS.map((audit) => audit.company))],
-    [],
+    () => [...new Set(data.audits.map((audit) => audit.company))],
+    [data.audits],
   )
   const filteredAudits = useMemo(
-    () => AUDITS.filter((audit) =>
+    () => data.audits.filter((audit) =>
       (statusFilter === 'all' || audit.status === statusFilter) &&
       (companyFilter === 'all' || audit.company === companyFilter),
     ),
-    [companyFilter, statusFilter],
-  )
-  const reviewLines = useMemo(
-    () => auditLines.filter((line) => line.status === 'needs_human_check'),
-    [auditLines],
+    [companyFilter, data.audits, statusFilter],
   )
 
-  const clearFilters = () => {
-    setStatusFilter('all')
-    setCompanyFilter('all')
-  }
-
-  const handleSaveAndRecheck = (line: InvoiceLine, quantity: number, billed: number) => {
-    updateAuditLineValues(line.id, quantity, billed)
-    updateAuditLineStatus(line.id, getRecheckedStatus(line, quantity, billed))
-    setReviewMessage(`Invoice ${line.invoiceNumber} was saved and rechecked.`)
-  }
-
-  const handleMarkOk = (line: InvoiceLine) => {
-    updateAuditLineStatus(line.id, 'accepted')
-    setReviewMessage(`Invoice ${line.invoiceNumber} was marked OK and removed from the queue.`)
-  }
-
-  const confirmRerun = () => {
-    if (!rerunTarget) return
-    if (rerunTarget.id === 'demo') {
-      auditLines
-        .filter((line) => line.auditId === rerunTarget.id && line.status !== 'accepted')
-        .forEach((line) => {
-          updateAuditLineStatus(
-            line.id,
-            getRecheckedStatus(line, line.quantity, line.billedPrice),
-          )
-        })
+  const runAction = async (key: string, action: string, body: Record<string, unknown>) => {
+    setBusy(key)
+    setError(null)
+    setMessage(null)
+    try {
+      await apiRequest(action, body)
+      setMessage('The operation completed.')
+      await load()
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : 'The operation failed.')
+    } finally {
+      setBusy(null)
     }
-    setRerunMessage(`Rules re-run for ${rerunTarget.company} · ${rerunTarget.audit}.`)
-    setRerunTarget(null)
   }
 
-  const handleRerunDialogKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      setRerunTarget(null)
-      return
-    }
-    if (event.key !== 'Tab') return
-
-    const buttons = rerunModalRef.current?.querySelectorAll<HTMLButtonElement>(
-      'button:not([disabled])',
+  const deleteCustomer = async (
+    batchId: string,
+    customerId: string,
+    company: string,
+  ) => {
+    if (!window.confirm(
+      `Delete all data for ${company}? This removes their files and audit rows and cannot be undone.`,
+    )) return
+    await runAction(
+      `delete-${customerId}`,
+      'delete_customer',
+      { batch_id: batchId },
     )
-    if (!buttons?.length) return
+  }
 
-    const firstButton = buttons[0]
-    const lastButton = buttons[buttons.length - 1]
-    if (event.shiftKey && document.activeElement === firstButton) {
-      event.preventDefault()
-      lastButton.focus()
-    } else if (!event.shiftKey && document.activeElement === lastButton) {
-      event.preventDefault()
-      firstButton.focus()
-    }
+  const saveAndRecheck = async (
+    lineItemId: string,
+    quantity: number,
+    unitPrice: number,
+    lineTotal: number,
+  ) => {
+    await runAction(
+      `save-${lineItemId}`,
+      'save_and_recheck',
+      { line_item_id: lineItemId, quantity, unit_price: unitPrice, line_total: lineTotal },
+    )
   }
 
   return (
@@ -299,114 +294,108 @@ export function AdminPage() {
         <div>
           <span className="cs-page__eyebrow">Internal operations</span>
           <h1 className="cs-page__title">Audit admin</h1>
-          <p className="cs-page__lead">Monitor recent audit runs and resolve items that need a human review.</p>
+          <p className="cs-page__lead">Monitor every customer audit and resolve review items.</p>
         </div>
         <span className="cs-admin-internal-tag"><span aria-hidden="true" /> Internal view</span>
       </header>
 
-      {rerunMessage && <p className="cs-admin-feedback" role="status">{rerunMessage}<button type="button" onClick={() => setRerunMessage('')} aria-label="Dismiss message">×</button></p>}
+      {error && <p className="cs-admin-feedback cs-admin-feedback--error" role="alert">{error}</p>}
+      {message && <p className="cs-admin-feedback" role="status">{message}</p>}
 
-      <Card
-        className="cs-admin-pipeline-card"
-        title="Pipeline overview"
-        subtitle="Recent invoice audits across all workspaces."
-      >
-        <div className="cs-admin-filters" aria-label="Filter audits">
-          <label>
-            <span>Status</span>
+      <Card className="cs-admin-pipeline-card" title="Pipeline overview" subtitle="All customer audits.">
+        <div className="cs-admin-filters">
+          <label>Status
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}>
               {STATUS_FILTERS.map((filter) => <option key={filter.value} value={filter.value}>{filter.label}</option>)}
             </select>
           </label>
-          <label>
-            <span>Company</span>
+          <label>Company
             <select value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)}>
               <option value="all">All companies</option>
               {companies.map((company) => <option key={company} value={company}>{company}</option>)}
             </select>
           </label>
-          {(statusFilter !== 'all' || companyFilter !== 'all') && (
-            <button type="button" className="cs-admin-clear-filters" onClick={clearFilters}>Clear filters</button>
-          )}
         </div>
 
-        {filteredAudits.length > 0 ? (
+        {loading ? <p role="status">Loading audits...</p> : (
           <div className="cs-admin-table-wrap">
             <table className="cs-admin-table">
-              <thead>
-                <tr><th scope="col">Company / audit</th><th scope="col">Status</th><th scope="col">Duration</th><th scope="col">Warnings</th><th scope="col"><span className="cs-admin-sr-only">Actions</span></th></tr>
-              </thead>
+              <thead><tr>
+                <th>Customer / audit</th><th>Status</th><th>Duration</th>
+                <th>Errors / math checks</th><th>Documents</th><th>Actions</th>
+              </tr></thead>
               <tbody>
                 {filteredAudits.map((audit) => (
                   <tr key={audit.id}>
-                    <td data-label="Company / audit">
+                    <td>
                       <strong>{audit.company}</strong>
-                      <span className="cs-admin-subline">{audit.audit} <span aria-hidden="true">·</span> {audit.submitted}</span>
+                      <span className="cs-admin-subline">{audit.email ?? 'No email'} · {formatDate(audit.submitted)}</span>
                     </td>
-                    <td data-label="Status"><span className={`cs-admin-status cs-admin-status--${audit.status}`}>{PIPELINE_LABELS[audit.status]}</span></td>
-                    <td data-label="Duration" className="cs-admin-duration">{audit.duration}</td>
-                    <td data-label="Warnings">
-                      {audit.warnings.length ? (
-                        <ul className="cs-admin-warning-list">{audit.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
-                      ) : <span className="cs-admin-no-warning">No warnings</span>}
+                    <td><span className={`cs-admin-status cs-admin-status--${audit.status}`}>{PIPELINE_LABELS[audit.status]}</span></td>
+                    <td className="cs-admin-duration">{formatDuration(audit.duration_seconds)}</td>
+                    <td>
+                      {audit.errors.length > 0 && <ul className="cs-admin-warning-list">{audit.errors.map((item) => <li key={item}>{item}</li>)}</ul>}
+                      {audit.math_failures.map((failure) => (
+                        <span className="cs-admin-math-failure" key={failure.document_id}>
+                          Math check failed: {failure.file_name ?? failure.document_id}
+                        </span>
+                      ))}
+                      {!audit.errors.length && !audit.math_failures.length && <span className="cs-admin-no-warning">No errors</span>}
                     </td>
-                    <td data-label="Actions"><Button size="sm" variant="secondary" onClick={(event) => { rerunTriggerRef.current = event.currentTarget; setRerunMessage(''); setRerunTarget(audit) }}>Re-run rules</Button></td>
+                    <td>
+                      {audit.documents.map((document) => (
+                        <div className="cs-admin-document" key={document.id}>
+                          <span>{document.file_name ?? document.id} · {document.status ?? 'unknown'}</span>
+                          <Button size="sm" variant="secondary"
+                            disabled={busy === `read-${document.id}`}
+                            onClick={() => void runAction(
+                              `read-${document.id}`,
+                              're_read_document',
+                              { document_id: document.id },
+                            )}>
+                            Re-read document
+                          </Button>
+                        </div>
+                      ))}
+                    </td>
+                    <td>
+                      <div className="cs-admin-row-actions">
+                        <Button size="sm" variant="secondary"
+                          disabled={busy === `rules-${audit.id}`}
+                          onClick={() => void runAction(`rules-${audit.id}`, 'rerun_rules', { batch_id: audit.id })}>
+                          Re-run rules
+                        </Button>
+                        <Button size="sm" variant="ghost"
+                          disabled={busy === `delete-${audit.customer_id}`}
+                          onClick={() => void deleteCustomer(
+                            audit.id,
+                            audit.customer_id,
+                            audit.company,
+                          )}>
+                          Delete this customer&apos;s data
+                        </Button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        ) : (
-          <div className="cs-admin-empty">
-            <span className="cs-admin-empty__icon" aria-hidden="true">⌕</span>
-            <h3>No audits match those filters</h3>
-            <p>Try a different status or company to see recent runs.</p>
-            <Button size="sm" variant="secondary" onClick={clearFilters}>Clear filters</Button>
-          </div>
         )}
       </Card>
 
-      <Card
-        className="cs-admin-review-card"
-        title="Review queue"
-        subtitle="AI-extracted invoice lines where a rule needs a person to confirm the evidence."
-        headerAction={<span className="cs-admin-queue-count">{reviewLines.length} open</span>}
-      >
-        {reviewMessage && <p className="cs-admin-feedback" role="status">{reviewMessage}<button type="button" onClick={() => setReviewMessage('')} aria-label="Dismiss message">×</button></p>}
-        {reviewLines.length > 0 ? (
+      <Card className="cs-admin-review-card" title="Review queue"
+        subtitle="Raw parsed text, extracted values and rule results."
+        headerAction={<span className="cs-admin-queue-count">{data.review.length} open</span>}>
+        {data.review.length > 0 ? (
           <div className="cs-admin-review-list">
-            {reviewLines.map((line) => (
-              <ReviewItem
-                key={line.id}
-                line={line}
-                rawLine={demoInvoiceLines.find((rawLine) => rawLine.id === line.id) ?? line}
-                onSave={handleSaveAndRecheck}
-                onMarkOk={handleMarkOk}
-              />
+            {data.review.map((item) => (
+              <ReviewItem key={item.audit_result_id} item={item}
+                busy={busy === `save-${item.line_item_id}`} onSave={saveAndRecheck} />
             ))}
           </div>
-        ) : (
-          <div className="cs-admin-empty cs-admin-empty--queue">
-            <span className="cs-admin-empty__icon cs-admin-empty__icon--success" aria-hidden="true">✓</span>
-            <h3>You’re all caught up</h3>
-            <p>There are no invoice lines waiting for a human check.</p>
-          </div>
-        )}
+        ) : <p>No lines need review.</p>}
       </Card>
-
-      {rerunTarget && (
-        <div className="cs-admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setRerunTarget(null) }}>
-          <section ref={rerunModalRef} className="cs-admin-modal" role="dialog" aria-modal="true" aria-labelledby="cs-admin-modal-title" aria-describedby="cs-admin-modal-description" onKeyDown={handleRerunDialogKeyDown}>
-            <span className="cs-admin-modal__icon" aria-hidden="true">↻</span>
-            <h2 id="cs-admin-modal-title">Re-run audit rules?</h2>
-            <p id="cs-admin-modal-description">This will re-evaluate the invoice lines for <strong>{rerunTarget.company}</strong> · {rerunTarget.audit}. Existing human review decisions will be kept.</p>
-            <div className="cs-admin-modal__actions">
-              <Button variant="secondary" onClick={() => setRerunTarget(null)}>Cancel</Button>
-              <Button onClick={confirmRerun}>Re-run rules</Button>
-            </div>
-          </section>
-        </div>
-      )}
     </div>
   )
 }

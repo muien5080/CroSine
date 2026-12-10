@@ -1,7 +1,11 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useLocation } from 'react-router-dom'
 import { Button, Card } from '../components'
+import { useAuth } from '../context/AuthContext'
+import { fetchWithRetry } from '../lib/fetchWithRetry'
 import { useAuditDraft } from '../context/useAuditDraft'
+import { supabase } from '../lib/supabase'
 import './StartPage.css'
 
 type SignInStage = 'email' | 'check_email' | 'company_setup' | 'signed_in'
@@ -36,29 +40,28 @@ function validateEmail(raw: string): string | null {
  * Simulated passwordless sign-in and first-visit company setup flow.
  */
 export function StartPage() {
+  const location = useLocation()
   const emailId = useId()
   const companyId = useId()
   const industryId = useId()
   const volumeId = useId()
   const consentId = useId()
 
+  const { session, user, profile, loading, refreshSession, signOut } = useAuth()
   const {
     contractFiles,
     invoiceFiles,
-    signedInEmail,
     setSignedInEmail,
     companyProfile,
     setCompanyProfile,
-    hasCompletedOnboarding,
-    setHasCompletedOnboarding,
   } = useAuditDraft()
 
-  const [stage, setStage] = useState<SignInStage>(() =>
-    signedInEmail && hasCompletedOnboarding ? 'signed_in' : 'email',
-  )
+  const [stage, setStage] = useState<SignInStage>('email')
+  const [authMessage, setAuthMessage] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
   // Step 1 state
-  const [email, setEmail] = useState(signedInEmail ?? '')
+  const [email, setEmail] = useState('')
   const [emailTouched, setEmailTouched] = useState(false)
   const [resendCount, setResendCount] = useState(0)
 
@@ -79,6 +82,55 @@ export function StartPage() {
     monthlyInvoices: false,
     agreedToProcessing: false,
   })
+
+  useEffect(() => {
+    const accessMessage = (
+      location.state as { accessMessage?: string } | null
+    )?.accessMessage
+    if (accessMessage) setAuthMessage(accessMessage)
+
+    const query = new URLSearchParams(window.location.search)
+    const hash = new URLSearchParams(window.location.hash.slice(1))
+    const errorCode = query.get('error_code') ?? hash.get('error_code')
+    const errorDescription =
+      query.get('error_description') ?? hash.get('error_description')
+    if (errorCode === 'otp_expired' || errorCode === 'access_denied') {
+      setAuthMessage(
+        'This sign-in link has expired or is no longer valid. Request a new link below.',
+      )
+      window.history.replaceState({}, '', '/start')
+    } else if (errorDescription) {
+      setAuthMessage('This sign-in link could not be used. Request a new link below.')
+      window.history.replaceState({}, '', '/start')
+    }
+  }, [location.state])
+
+  useEffect(() => {
+    if (loading) return
+    if (!user) {
+      setStage('email')
+      return
+    }
+
+    setSignedInEmail(user.email ?? null)
+    setEmail(user.email ?? '')
+    if (
+      profile?.company_name &&
+      profile.industry &&
+      profile.invoice_volume_range &&
+      profile.consent_given
+    ) {
+      setCompanyProfile({
+        companyName: profile.company_name,
+        industry: profile.industry,
+        monthlyInvoices: profile.invoice_volume_range,
+        agreedToProcessing: profile.consent_given,
+      })
+      setStage('signed_in')
+    } else {
+      setStage('company_setup')
+    }
+  }, [loading, profile, setCompanyProfile, setSignedInEmail, user])
 
   const emailError = emailTouched ? validateEmail(email) : null
 
@@ -111,27 +163,42 @@ export function StartPage() {
     ...invoiceFiles.map((file) => file.name),
   ]
 
-  const handleEmailSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const sendMagicLink = async (cleanEmail: string): Promise<boolean> => {
+    setBusy(true)
+    setAuthMessage(null)
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: { emailRedirectTo: `${window.location.origin}/start` },
+      })
+      if (error) throw error
+      setStage('check_email')
+      return true
+    } catch {
+      setAuthMessage(
+        'We could not send the sign-in link. Check your connection and try again.',
+      )
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleEmailSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setEmailTouched(true)
-    if (validateEmail(email)) {
-      return
-    }
+    if (validateEmail(email)) return
     setResendCount(0)
-    setStage('check_email')
+    await sendMagicLink(email.trim())
   }
 
-  const handleOpenSimulatedLink = () => {
-    const cleanEmail = email.trim()
-    setSignedInEmail(cleanEmail)
-    if (hasCompletedOnboarding) {
-      setStage('signed_in')
-    } else {
-      setStage('company_setup')
+  const handleResend = async () => {
+    if (await sendMagicLink(email.trim())) {
+      setResendCount((count) => count + 1)
     }
   }
 
-  const handleStep2Submit = (event: FormEvent<HTMLFormElement>) => {
+  const handleStep2Submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setStep2Touched({
       companyName: true,
@@ -139,25 +206,91 @@ export function StartPage() {
       monthlyInvoices: true,
       agreedToProcessing: true,
     })
-    if (!isStep2Valid) {
-      return
-    }
+    if (!isStep2Valid || !user) return
 
-    setCompanyProfile({
-      companyName: companyName.trim(),
-      industry,
-      monthlyInvoices,
-      agreedToProcessing,
-    })
-    setHasCompletedOnboarding(true)
-    setStage('signed_in')
+    setBusy(true)
+    setAuthMessage(null)
+    try {
+      const profileUpdate = {
+        id: user.id,
+        email: user.email,
+        company_name: companyName.trim(),
+        industry,
+        invoice_volume_range: monthlyInvoices,
+        consent_given: true,
+        consent_at: new Date().toISOString(),
+      }
+      const { error } = await supabase
+        .from('profiles')
+        .upsert(profileUpdate, { onConflict: 'id' })
+      if (error) throw error
+
+      await refreshSession()
+      setCompanyProfile({
+        companyName: companyName.trim(),
+        industry,
+        monthlyInvoices,
+        agreedToProcessing: true,
+      })
+      setStage('signed_in')
+    } catch {
+      setAuthMessage(
+        'We could not save your company profile. Check your connection and try again.',
+      )
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const handleSignOut = () => {
-    setSignedInEmail(null)
-    setResendCount(0)
-    setEmailTouched(false)
-    setStage('email')
+  const handleSignOut = async () => {
+    setBusy(true)
+    try {
+      await signOut()
+      setSignedInEmail(null)
+      setResendCount(0)
+      setEmailTouched(false)
+      setStage('email')
+    } catch {
+      setAuthMessage('We could not sign you out. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleDeleteMyData = async () => {
+    if (!session) return
+    if (!window.confirm(
+      'Delete all of your data? This removes your files and audit rows and cannot be undone.',
+    )) return
+
+    setBusy(true)
+    setAuthMessage(null)
+    try {
+      const response = await fetchWithRetry('/api/admin', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ action: 'delete_my_data' }),
+      }, { timeoutMs: 120_000 })
+      const payload = await response.json() as { ok?: boolean; error?: string }
+      if (!response.ok || payload.ok === false) {
+        throw new Error(payload.error || 'Could not delete your data.')
+      }
+      await signOut()
+      setSignedInEmail(null)
+      setStage('email')
+      setAuthMessage('Your CroSine data was deleted.')
+    } catch (error) {
+      setAuthMessage(
+        error instanceof Error
+          ? error.message
+          : 'We could not delete your data. Check your connection and try again.',
+      )
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -170,6 +303,12 @@ export function StartPage() {
           {invoiceFiles.length}{' '}
           {invoiceFiles.length === 1 ? 'invoice' : 'invoices'})
         </div>
+      )}
+
+      {authMessage && (
+        <p className="cs-start__error" role="alert">
+          {authMessage}
+        </p>
       )}
 
       {stage === 'email' && (
@@ -222,8 +361,14 @@ export function StartPage() {
             </div>
 
             <div className="cs-start__actions">
-              <Button type="submit" variant="primary" size="lg" fullWidth>
-                Send me a sign-in link
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                fullWidth
+                disabled={busy}
+              >
+                {busy ? 'Sending...' : 'Send me a sign-in link'}
               </Button>
             </div>
           </form>
@@ -248,29 +393,21 @@ export function StartPage() {
               </div>
             )}
 
-            <Button
-              type="button"
-              variant="primary"
-              size="lg"
-              fullWidth
-              onClick={handleOpenSimulatedLink}
-            >
-              Open sign-in link (simulated)
-            </Button>
-
             <div className="cs-start__row-actions">
               <Button
                 type="button"
                 variant="secondary"
-                onClick={() => setResendCount((count) => count + 1)}
+                onClick={() => void handleResend()}
+                disabled={busy}
               >
-                Resend
+                {busy ? 'Sending...' : 'Resend'}
               </Button>
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => {
                   setResendCount(0)
+                  setAuthMessage(null)
                   setStage('email')
                 }}
               >
@@ -465,9 +602,9 @@ export function StartPage() {
                 variant="primary"
                 size="lg"
                 fullWidth
-                disabled={!isStep2Valid}
+                disabled={!isStep2Valid || busy}
               >
-                Continue
+                {busy ? 'Saving...' : 'Continue'}
               </Button>
             </div>
           </form>
@@ -477,10 +614,10 @@ export function StartPage() {
       {stage === 'signed_in' && (
         <Card padding="lg" className="cs-start__card">
           <div className="cs-start__header">
-            <span className="cs-start__eyebrow">Signed in (simulated)</span>
+            <span className="cs-start__eyebrow">Signed in</span>
             <h1 className="cs-start__title">You’re ready to run an audit</h1>
             <p className="cs-start__subtitle">
-              Signed in as <strong>{signedInEmail}</strong>.
+              Signed in as <strong>{user?.email}</strong>.
             </p>
           </div>
 
@@ -519,6 +656,10 @@ export function StartPage() {
               </Button>
               <Button type="button" variant="ghost" onClick={handleSignOut}>
                 Sign out
+              </Button>
+              <Button type="button" variant="ghost" disabled={busy}
+                onClick={() => void handleDeleteMyData()}>
+                Delete my data
               </Button>
             </div>
           </div>

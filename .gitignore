@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.vercel/
+
+# Local environment files may contain secrets.
+.env
+.env.*
+!.env.example
+
+# Python caches and virtual environments.
+__pycache__/
+.pytest_cache/
+.venv/

@@ -1,0 +1,8 @@
+supabase
+openparser-sdk
+google-genai
+reportlab
+pandas
+openpyxl
+pydantic
+pytest

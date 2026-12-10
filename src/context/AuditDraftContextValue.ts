@@ -16,6 +16,7 @@ export interface AuditDraftContextValue {
   setInvoiceFiles: (files: File[]) => void
   specialNotes: string
   setSpecialNotes: (notes: string | ((prev: string) => string)) => void
+  draftError: string | null
   signedInEmail: string | null
   setSignedInEmail: (email: string | null) => void
   companyProfile: CompanyProfile | null

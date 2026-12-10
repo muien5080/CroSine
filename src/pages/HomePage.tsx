@@ -1,7 +1,18 @@
 import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { useNavigate } from 'react-router-dom'
 import { Button, Card, FileDropzone } from '../components'
 import { useAuditDraft } from '../context/useAuditDraft'
+import {
+  createBatch,
+  processDocumentsWithLimit,
+  setBatchReading,
+  uploadAndCreateDocument,
+} from '../lib/auditUpload'
+import type { AuditFile, DocumentType } from '../lib/auditUpload'
+import { fileKey, MAX_FILES } from '../lib/fileValidation'
+import { supabase } from '../lib/supabase'
 import './HomePage.css'
 
 const SUGGESTION_CHIPS = [
@@ -21,6 +32,7 @@ const AUDIT_STEPS = [
  * Home page for uploading a rate sheet and supplier or carrier invoices.
  */
 export function HomePage() {
+  const navigate = useNavigate()
   const notesInputId = useId()
   const {
     contractFiles,
@@ -29,19 +41,35 @@ export function HomePage() {
     setInvoiceFiles,
     specialNotes,
     setSpecialNotes,
+    draftError,
   } = useAuditDraft()
-  const [showComingSoon, setShowComingSoon] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [runError, setRunError] = useState<string | null>(null)
+  const [batchId, setBatchId] = useState<string | null>(null)
+  const [session, setSession] = useState<Session | null>(null)
+  const [uploadStates, setUploadStates] = useState<
+    Array<{
+      auditFile: AuditFile
+      status: 'pending' | 'uploading' | 'uploaded' | 'failed'
+      progress: number
+      documentId?: string
+      error?: string
+    }>
+  >([])
 
-  const canRunAudit = contractFiles.length > 0 && invoiceFiles.length > 0
+  const canRunAudit =
+    contractFiles.length > 0 &&
+    invoiceFiles.length > 0 &&
+    contractFiles.length + invoiceFiles.length <= MAX_FILES
 
   const handleContractChange = (nextFiles: File[]) => {
     setContractFiles(nextFiles)
-    setShowComingSoon(false)
+    setRunError(null)
   }
 
   const handleInvoicesChange = (nextFiles: File[]) => {
     setInvoiceFiles(nextFiles)
-    setShowComingSoon(false)
+    setRunError(null)
   }
 
   const isChipAdded = (chipText: string): boolean =>
@@ -71,12 +99,197 @@ export function HomePage() {
     })
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const auditFiles: AuditFile[] = [
+    ...contractFiles.map((file) => ({
+      file,
+      docType: 'contract' as DocumentType,
+      id: `${fileKey(file)}-contract`,
+    })),
+    ...invoiceFiles.map((file) => ({
+      file,
+      docType: 'invoice' as DocumentType,
+      id: `${fileKey(file)}-invoice`,
+    })),
+  ]
+
+  const finishAudit = async (
+    currentBatchId: string,
+    currentSession: Session,
+    documents: Array<{ id: string; fileName: string }>,
+  ) => {
+    await setBatchReading(currentBatchId)
+    const processingErrors = await processDocumentsWithLimit(
+      documents.map((document) => document.id),
+      currentSession.access_token,
+    )
+    navigate(`/audit/${currentBatchId}`, {
+      state: {
+        processingErrors: processingErrors.map((error) => error.message),
+      },
+    })
+  }
+
+  const uploadOne = async (
+    auditFile: AuditFile,
+    currentBatchId: string,
+    currentSession: Session,
+  ): Promise<{ id: string; fileName: string }> => {
+    setUploadStates((previous) =>
+      previous.map((item) =>
+        item.auditFile.id === auditFile.id
+          ? {
+              ...item,
+              status: 'uploading',
+              progress: 0,
+              error: undefined,
+            }
+          : item,
+      ),
+    )
+
+    try {
+      const document = await uploadAndCreateDocument(
+        auditFile,
+        currentSession.user.id,
+        currentBatchId,
+        currentSession,
+        (progress) =>
+          setUploadStates((previous) =>
+            previous.map((item) =>
+              item.auditFile.id === auditFile.id
+                ? { ...item, progress }
+                : item,
+            ),
+          ),
+      )
+      setUploadStates((previous) =>
+        previous.map((item) =>
+          item.auditFile.id === auditFile.id
+            ? {
+                ...item,
+                status: 'uploaded',
+                progress: 100,
+                documentId: document.id,
+              }
+            : item,
+        ),
+      )
+      return document
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'The upload failed.'
+      setUploadStates((previous) =>
+        previous.map((item) =>
+          item.auditFile.id === auditFile.id
+            ? { ...item, status: 'failed', error: message }
+            : item,
+        ),
+      )
+      throw error
+    }
+  }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!canRunAudit) {
       return
     }
-    setShowComingSoon(true)
+    setBusy(true)
+    setRunError(null)
+
+    try {
+      const { data } = await supabase.auth.getSession()
+      const currentSession = data.session
+      if (!currentSession) {
+        navigate('/start', {
+          replace: true,
+          state: { accessMessage: 'Please sign in to run an overcharge audit.' },
+        })
+        return
+      }
+
+      const currentBatchId = await createBatch(
+        currentSession.user.id,
+        specialNotes,
+      )
+      setBatchId(currentBatchId)
+      setSession(currentSession)
+      setUploadStates(
+        auditFiles.map((auditFile) => ({
+          auditFile,
+          status: 'pending',
+          progress: 0,
+        })),
+      )
+
+      const results = await Promise.allSettled(
+        auditFiles.map((auditFile) =>
+          uploadOne(auditFile, currentBatchId, currentSession),
+        ),
+      )
+      const documents = results.flatMap((result) =>
+        result.status === 'fulfilled' ? [result.value] : [],
+      )
+      const failed = results.filter(
+        (result): result is PromiseRejectedResult =>
+          result.status === 'rejected',
+      )
+
+      if (failed.length > 0) {
+        const failedNames = auditFiles
+          .filter((auditFile) =>
+            results[auditFiles.indexOf(auditFile)].status === 'rejected',
+          )
+          .map((auditFile) => auditFile.file.name)
+        setRunError(
+          `Upload failed for ${failedNames.join(', ')}. Retry just the failed file${failedNames.length > 1 ? 's' : ''}.`,
+        )
+        return
+      }
+
+      await finishAudit(currentBatchId, currentSession, documents)
+    } catch (error) {
+      setRunError(
+        error instanceof Error
+          ? error.message
+          : 'We could not start the audit. Check your connection and try again.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const retryFile = async (auditFile: AuditFile) => {
+    if (!batchId || !session) return
+    setBusy(true)
+    setRunError(null)
+    try {
+      const document = await uploadOne(auditFile, batchId, session)
+      const remainingFailed = uploadStates.some(
+        (item) =>
+          item.auditFile.id !== auditFile.id && item.status !== 'uploaded',
+      )
+      if (!remainingFailed) {
+        const documents = uploadStates
+          .filter((item) => item.auditFile.id !== auditFile.id)
+          .map((item) => ({
+            id: item.documentId as string,
+            fileName: item.auditFile.file.name,
+          }))
+        await finishAudit(batchId, session, [
+          ...documents,
+          { id: document.id, fileName: document.fileName },
+        ])
+      }
+    } catch (error) {
+      setRunError(
+        error instanceof Error
+          ? error.message
+          : `We could not retry ${auditFile.file.name}.`,
+      )
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (
@@ -106,6 +319,7 @@ export function HomePage() {
               files={invoiceFiles}
               onFilesChange={handleInvoicesChange}
               multiple
+              maxFiles={19}
             />
           </div>
 
@@ -153,17 +367,59 @@ export function HomePage() {
               type="submit"
               variant="primary"
               size="lg"
-              disabled={!canRunAudit}
+              disabled={!canRunAudit || busy}
               className="cs-home__submit-btn"
             >
-              Run overcharge audit
+              {busy ? 'Starting audit...' : 'Run overcharge audit'}
             </Button>
 
-            {showComingSoon && (
-              <div className="cs-home__coming-soon" role="status">
-                Coming soon — automated invoice audits are on the way. Your
-                selected files are ready for when checks go live.
+            {runError && (
+              <div className="cs-home__upload-error" role="alert">
+                {runError}
               </div>
+            )}
+
+            {draftError && (
+              <div className="cs-home__upload-error" role="alert">
+                {draftError}
+              </div>
+            )}
+
+            {uploadStates.length > 0 && (
+              <ul className="cs-home__upload-list" aria-label="Upload progress">
+                {uploadStates.map((item) => (
+                  <li key={item.auditFile.id} className="cs-home__upload-item">
+                    <div className="cs-home__upload-heading">
+                      <span>{item.auditFile.file.name}</span>
+                      <span>
+                        {item.status === 'uploaded'
+                          ? 'Uploaded'
+                          : item.status === 'failed'
+                            ? 'Failed'
+                            : `${item.progress}%`}
+                      </span>
+                    </div>
+                    <progress
+                      className="cs-home__progress"
+                      max="100"
+                      value={item.progress}
+                    />
+                    {item.status === 'failed' && (
+                      <div className="cs-home__retry-row">
+                        <span>{item.error}</span>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={() => void retryFile(item.auditFile)}
+                          disabled={busy}
+                        >
+                          Retry {item.auditFile.file.name}
+                        </Button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         </form>

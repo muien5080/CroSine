@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Button, Card, KpiCard, StatusBadge } from '../components'
 import type { AuditStatus } from '../components'
 import { useAuditDraft } from '../context/useAuditDraft'
@@ -116,6 +116,10 @@ async function downloadAuditPdf(
 export function AuditPage() {
   const { id = '101' } = useParams()
   const [searchParams] = useSearchParams()
+  const location = useLocation()
+  const processingErrors =
+    (location.state as { processingErrors?: string[] } | null)
+      ?.processingErrors ?? []
 
   const isRunning = searchParams.get('state') === 'running'
   const rawStep = Number(searchParams.get('step') ?? '3')
@@ -281,6 +285,12 @@ export function AuditPage() {
   if (isRunning) {
     return (
       <div className="cs-audit">
+        {processingErrors.length > 0 && (
+          <div className="cs-audit__processing-error" role="alert">
+            Some documents could not be processed. The audit opened with the
+            available results. {processingErrors.join(' ')}
+          </div>
+        )}
         <header className="cs-audit__header">
           <span className="cs-audit__eyebrow">Audit #{id} · In progress</span>
           <h1 className="cs-audit__title">{demoAudit.title}</h1>
@@ -323,6 +333,12 @@ export function AuditPage() {
 
   return (
     <div className="cs-audit">
+      {processingErrors.length > 0 && (
+        <div className="cs-audit__processing-error" role="alert">
+          Some documents could not be processed. The audit opened with the
+          available results. {processingErrors.join(' ')}
+        </div>
+      )}
       <header className="cs-audit__header">
         <span className="cs-audit__eyebrow">Audit #{id} · Complete</span>
         <h1 className="cs-audit__title">{demoAudit.title}</h1>

@@ -1,19 +1,10 @@
 import { useId, useRef, useState } from 'react'
 import type { ChangeEvent, DragEvent, KeyboardEvent } from 'react'
+import {
+  fileKey,
+  validateFile,
+} from '../lib/fileValidation'
 import './FileDropzone.css'
-
-const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024
-
-const ALLOWED_EXTENSIONS = new Set(['pdf', 'csv', 'xlsx', 'png', 'jpg', 'jpeg'])
-
-const ALLOWED_MIME_TYPES = new Set([
-  'application/pdf',
-  'text/csv',
-  'application/csv',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'image/png',
-  'image/jpeg',
-])
 
 const ACCEPT_ATTR =
   '.pdf,.csv,.xlsx,.png,.jpg,.jpeg,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/png,image/jpeg'
@@ -23,19 +14,7 @@ export interface FileDropzoneProps {
   files: File[]
   onFilesChange: (nextFiles: File[]) => void
   multiple?: boolean
-}
-
-function getFileExtension(fileName: string): string {
-  const parts = fileName.toLowerCase().split('.')
-  return parts.length > 1 ? parts[parts.length - 1] : ''
-}
-
-function isSupportedFile(file: File): boolean {
-  const ext = getFileExtension(file.name)
-  if (ext) {
-    return ALLOWED_EXTENSIONS.has(ext)
-  }
-  return ALLOWED_MIME_TYPES.has(file.type)
+  maxFiles?: number
 }
 
 function formatFileSize(bytes: number): string {
@@ -48,10 +27,6 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function fileKey(file: File): string {
-  return `${file.name}-${file.size}-${file.lastModified}`
-}
-
 /**
  * Reusable drag-and-drop and click-to-browse file uploader with type and size checks.
  */
@@ -60,6 +35,7 @@ export function FileDropzone({
   files,
   onFilesChange,
   multiple = false,
+  maxFiles,
 }: FileDropzoneProps) {
   const inputId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -76,17 +52,9 @@ export function FileDropzone({
     const errors: string[] = []
 
     for (const file of candidates) {
-      if (!isSupportedFile(file)) {
-        errors.push(
-          `“${file.name}” isn’t a supported file type. Please choose a PDF, CSV, XLSX, PNG, or JPG file.`,
-        )
-        continue
-      }
-
-      if (file.size > MAX_FILE_SIZE_BYTES) {
-        errors.push(
-          `“${file.name}” is larger than 20 MB. Please choose a smaller file.`,
-        )
+      const validationError = validateFile(file)
+      if (validationError) {
+        errors.push(validationError)
         continue
       }
 
@@ -99,7 +67,15 @@ export function FileDropzone({
         const uniqueAdditions = validFiles.filter(
           (file) => !existingKeys.has(fileKey(file)),
         )
-        onFilesChange([...files, ...uniqueAdditions])
+        const availableSlots =
+          maxFiles === undefined ? uniqueAdditions.length : maxFiles - files.length
+        const additions = uniqueAdditions.slice(0, Math.max(0, availableSlots))
+        onFilesChange([...files, ...additions])
+        if (additions.length < uniqueAdditions.length) {
+          errors.push(
+            `You can select at most ${maxFiles} files in this upload box.`,
+          )
+        }
       }
     } else if (validFiles.length > 0) {
       if (candidates.length > 1 && errors.length === 0) {

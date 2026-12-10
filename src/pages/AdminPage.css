@@ -317,7 +317,7 @@
 
 .cs-admin-comparison {
   display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr) minmax(0, 0.8fr);
   gap: 12px;
   margin-top: 16px;
 }
@@ -400,9 +400,9 @@
 
 .cs-admin-inline-form__fields {
   display: grid;
-  grid-template-columns: 130px minmax(180px, 1fr);
+  grid-template-columns: repeat(3, minmax(120px, 1fr));
   gap: 12px;
-  width: min(100%, 430px);
+  width: min(100%, 620px);
 }
 
 .cs-admin-inline-form input {
@@ -498,6 +498,84 @@
   border: 1px solid #ccebd5;
   border-radius: 10px;
   font-size: 0.875rem;
+}
+
+.cs-admin-comparison > section {
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid #e8eef4;
+  border-radius: 10px;
+  background: #f5f8fb;
+}
+
+.cs-admin-comparison > section:last-child {
+  background: #fffaf0;
+  border-color: #f4e8c9;
+}
+
+.cs-admin-raw-text {
+  max-height: 260px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  color: #263238;
+  background: #fff;
+  border: 1px solid #e8eef4;
+  border-radius: 8px;
+  font: 0.72rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cs-admin-extracted {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.cs-admin-extracted > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8125rem;
+}
+
+.cs-admin-extracted dt {
+  color: var(--color-text-muted);
+}
+
+.cs-admin-extracted dd {
+  margin: 0;
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+.cs-admin-math-failure {
+  display: block;
+  margin-top: 5px;
+  color: #b91c1c;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.cs-admin-document {
+  display: grid;
+  gap: 6px;
+  min-width: 180px;
+  margin-bottom: 8px;
+  font-size: 0.78rem;
+}
+
+.cs-admin-row-actions {
+  display: grid;
+  gap: 8px;
+  min-width: 145px;
+}
+
+.cs-admin-feedback--error {
+  color: #991b1b;
+  background: #fef2f2;
+  border-color: #fecaca;
 }
 
 .cs-admin-feedback button {
